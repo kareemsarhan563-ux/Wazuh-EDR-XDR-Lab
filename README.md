@@ -67,6 +67,28 @@ Wazuh didn't just log the failed logins — it automatically correlated them and
 
 This is the key difference between a basic log collector and a real detection engine: the alert is tied directly to an attacker technique, not just a raw log line.
 
+## Custom Detection Rule
+
+In addition to the default Wazuh rules, a custom correlation rule was written to detect the brute-force pattern more precisely:
+
+```xml
+<group name="local,sshd,">
+  <rule id="100100" level="12" frequency="5" timeframe="60">
+    <if_matched_sid>5760</if_matched_sid>
+    <same_srcip />
+    <description>Custom: SSH brute-force - 5 failed logins from same IP within 60s</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failures,</group>
+  </rule>
+</group>
+```
+
+This rule triggers when 5 failed SSH logins (rule `5760`) occur from the same source IP within 60 seconds, raising a level 12 alert mapped to MITRE T1110.
+
+![Custom rule triggered](images/7-custom-rule-triggered.png)
+
 ## Automated Response (Active Response)
 
 To move from *detection* to *response*, an Active Response rule was added to the manager configuration (`/var/ossec/etc/ossec.conf`):
@@ -112,12 +134,28 @@ This lab involved real troubleshooting, not just following a guide:
 
 - **Correlation rule not firing on a near-threshold attempt.** The brute-force correlation rule requires a minimum number of failed attempts within a time window; an attack that succeeds too quickly (few failed attempts) won't cross that threshold. **Fix**: used a longer password list with sequential (non-parallel) attempts to reliably exceed the detection threshold.
 
+## Recommended Mitigations
+
+Active Response is a safety net, not the only control. In a real environment this attack should also be prevented at the source:
+
+- Disable SSH password authentication and use key-based login
+- Enforce strong passwords and account lockout after repeated failures
+- Restrict SSH access to trusted source IPs (firewall / VPN)
+- Use a rate-limiting tool such as `fail2ban` alongside Wazuh
+
+## Limitations
+
+- Single attack scenario (SSH brute-force) in a small, isolated lab
+- The attack was launched from the wazuh-server host (a non-agent IP) rather than a dedicated attacker VM
+- Intentionally weak credentials and a short password list were used to make the attack reproducible
+
 ## Skills Demonstrated
 
-- Deploying and hardening a Wazuh all-in-one server (Linux administration, disk/LVM management)
+- Deploying a Wazuh all-in-one server (Linux administration, disk/LVM management)
 - Agent deployment and endpoint onboarding
 - Attack simulation (SSH brute-force with Hydra)
 - Log analysis and alert triage using the Wazuh dashboard
 - Understanding and applying the MITRE ATT&CK framework to real alerts
+- Writing custom Wazuh correlation rules (XML) mapped to MITRE ATT&CK
 - Writing and troubleshooting Active Response (SOAR-style automated remediation)
 - Root-cause troubleshooting of infrastructure issues (disk space, firewall whitelisting, detection thresholds)
